@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="TaniScan ATPH: aplikasi deteksi dini penyakit tanaman (cabai, tomat, padi, jagung, sawi) lewat foto daun. Analisis offline di HP, opsional mode AI Gemini.">
+    <meta name="theme-color" content="#1b5e20">
+    <meta name="color-scheme" content="light">
+    <title>TaniScan ATPH - Deteksi Penyakit Tanaman</title>
+    <style>
+        :root {
+            --primary: #1b5e20;
+            --primary-light: #4c8c4a;
+            --accent: #fbc02d;
+            --bg: #f1f8e9;
+            --card: #ffffff;
+            --text: #1c2826;
+            --muted: #546e7a;
+            --danger: #c62828;
+            --warning: #ef6c00;
+            --success: #2e7d32;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            padding-bottom: calc(35px + env(safe-area-inset-bottom));
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: white;
+            padding: 18px 16px;
+            text-align: center;
+            border-bottom-left-radius: 20px;
+            border-bottom-right-radius: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+        }
+
+        header h1 {
+            font-size: clamp(1.05rem, 4.5vw, 1.4rem);
+            letter-spacing: 0.5px;
+        }
+
+        header p {
+            font-size: clamp(0.74rem, 3vw, 0.85rem);
+            opacity: 0.9;
+            margin-top: 4px;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--primary);
+        }
+
+        select, input[type="password"] {
+            width: 100%;
+            padding: 12px;
+            border: 1.5px solid #c8e6c9;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            background: #fafafa;
+            outline: none;
+        }
+
+        select:focus, input:focus {
+            border-color: var(--primary);
+            background: #fff;
+        }
+
+        .camera-box {
+            position: relative;
+            width: 100%;
+            height: clamp(220px, 40vh, 320px);
+            min-height: 180px;
+            background: #1b261d;
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 14px;
+            border: 2px dashed #81c784;
+        }
+
+        #previewImg {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        .placeholder-text {
+            color: #c8e6c9;
+            text-align: center;
+            padding: 20px;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        .hidden-input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            overflow: hidden;
+            z-index: -1;
+        }
+
+        .btn-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .action-btn {
+            border: none;
+            padding: 13px 12px;
+            border-radius: 12px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            text-align: center;
+            user-select: none;
+        }
+
+        .btn-cam {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-gallery {
+            background: #e8f5e9;
+            color: var(--primary);
+            border: 1.5px solid var(--primary);
+        }
+
+        .btn-analyze {
+            background: linear-gradient(135deg, #fbc02d, #f57f17);
+            color: #1c2826;
+            width: 100%;
+            margin-top: 12px;
+            font-size: 1rem;
+            padding: 14px;
+            display: none;
+        }
+
+        .loader {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            width: 38px;
+            height: 38px;
+            border: 4px solid #c8e6c9;
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #resultCard {
+            display: none;
+            border-left: 5px solid var(--primary);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .badge-danger { background: #ffebee; color: var(--danger); }
+        .badge-warning { background: #fff3e0; color: var(--warning); }
+        .badge-success { background: #e8f5e9; color: var(--success); }
+
+        .mode-tag {
+            font-size: 0.74rem;
+            color: var(--muted);
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+
+        .result-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+
+        .result-latin {
+            font-style: italic;
+            font-size: 0.85rem;
+            color: var(--muted);
+            margin-bottom: 12px;
+        }
+
+        .section-box {
+            background: #f9fbe7;
+            padding: 12px;
+            border-radius: 10px;
+            margin-top: 10px;
+        }
+
+        .section-box h4 {
+            font-size: 0.9rem;
+            color: var(--primary);
+            margin-bottom: 6px;
+        }
+
+        .section-box ul {
+            padding-left: 18px;
+            font-size: 0.88rem;
+            line-height: 1.5;
+        }
+
+        .section-box li {
+            margin-bottom: 4px;
+        }
+
+        .color-bar {
+            display: flex;
+            height: 10px;
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 8px 0 4px;
+            background: #eee;
+        }
+
+        .stats-text {
+            font-size: 0.75rem;
+            color: var(--muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px 8px;
+            justify-content: space-between;
+        }
+
+        details {
+            margin-top: 10px;
+            font-size: 0.82rem;
+            color: var(--muted);
+        }
+
+        summary {
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        .mode-note {
+            font-size: 0.74rem;
+            color: var(--muted);
+            line-height: 1.5;
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        .app-footer {
+            max-width: 500px;
+            margin: 0 auto;
+            padding: 4px 18px calc(24px + env(safe-area-inset-bottom));
+            text-align: center;
+            font-size: 0.72rem;
+            line-height: 1.6;
+            color: var(--muted);
+        }
+
+        /* Layar sangat sempit: HP kecil / flip / fold tertutup */
+        @media (max-width: 360px) {
+            .container { padding: 12px; }
+            .btn-group { grid-template-columns: 1fr; }
+            .action-btn { font-size: 0.85rem; padding: 11px 10px; }
+            header h1 { font-size: 1.02rem; }
+            .result-title { font-size: 1.05rem; }
+        }
+
+        /* HP dalam orientasi landscape dengan tinggi layar pendek */
+        @media (max-height: 480px) and (orientation: landscape) {
+            .camera-box { height: clamp(150px, 45vh, 240px); min-height: 150px; }
+            header { padding: 10px 12px; }
+            body { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+        }
+
+        /* Tablet / layar lebar: batasi lebar agar form tetap nyaman */
+        @media (min-width: 640px) {
+            .container { max-width: 560px; }
+            .app-footer { max-width: 560px; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🌿 TaniScan ATPH</h1>
+    <p>Inovasi Deteksi Penyakit Tanaman • Kelas X ATPH</p>
+</header>
+
+<div class="container">
+    <div class="card">
+        <label class="form-label" for="plantType">1. Pilih Komoditas Tanaman:</label>
+        <select id="plantType">
+            <option value="cabai">Cabai (Capsicum annuum)</option>
+            <option value="tomat">Tomat (Solanum lycopersicum)</option>
+            <option value="padi">Padi (Oryza sativa)</option>
+            <option value="jagung">Jagung (Zea mays)</option>
+            <option value="sawi">Sawi / Sayuran Daun</option>
+        </select>
+
+        <details>
+            <summary>⚙️ Mode AI Gemini Online (Opsional)</summary>
+            <div style="margin-top: 8px;">
+                <input type="password" id="apiKeyInput" placeholder="Tempel Gemini API Key di sini...">
+                <p style="font-size: 0.74rem; margin-top: 4px;">
+                    *Jika dikosongkan atau tidak ada sinyal, aplikasi otomatis memakai <b>Sensor Klorofil Offline</b>.
+                </p>
+            </div>
+        </details>
+    </div>
+
+    <div class="card">
+        <span class="form-label">2. Ambil Foto Daun Tanaman:</span>
+        
+        <div class="camera-box">
+            <div class="placeholder-text" id="placeholderText">
+                🌱 Belum ada foto daun.<br>
+                Tekan <b>📸 Foto Kamera</b> untuk memotret daun tanaman.
+            </div>
+            <img id="previewImg" alt="Hasil Foto Tanaman">
+        </div>
+
+        <input type="file" id="cameraInput" class="hidden-input" accept="image/*" capture="environment" onchange="handleImageSelected(event)">
+        <input type="file" id="galleryInput" class="hidden-input" accept="image/*" onchange="handleImageSelected(event)">
+
+        <div class="btn-group">
+            <label for="cameraInput" class="action-btn btn-cam">📸 Foto Kamera</label>
+            <label for="galleryInput" class="action-btn btn-gallery">🖼️ Pilih Galeri</label>
+        </div>
+
+        <button type="button" class="action-btn btn-analyze" id="btnAnalyze" onclick="analyzePlant()">
+            🔍 Analisis Penyakit Sekarang
+        </button>
+
+        <p class="mode-note">
+            ℹ️ Mode <b>Offline</b> (tanpa API Key) menganalisis komposisi pigmen warna daun secara estimatif di perangkat Anda.
+            Untuk hasil identifikasi penyakit yang paling akurat, aktifkan <b>Mode AI Gemini</b> pada menu pengaturan di kartu atas.
+        </p>
+    </div>
+
+    <div class="card loader" id="loader">
+        <div class="spinner"></div>
+        <p style="font-weight: 600; color: var(--primary);" id="loaderText">Memindai Jaringan Daun...</p>
+    </div>
+
+    <div class="card" id="resultCard">
+        <span class="badge" id="statusBadge">TERDETEKSI GEJALA</span>
+        <div class="mode-tag" id="modeTag">Metode: Sensor Spektrum Klorofil</div>
+        <div class="result-title" id="diseaseName">-</div>
+        <div class="result-latin" id="diseaseCause">-</div>
+
+        <div style="margin: 10px 0;">
+            <div style="font-size: 0.78rem; font-weight: 600;">Komposisi Pigmen Daun Terdeteksi:</div>
+            <div class="color-bar">
+                <div id="barGreen" style="background: #2e7d32; width: 33%;"></div>
+                <div id="barYellow" style="background: #fbc02d; width: 33%;"></div>
+                <div id="barBrown" style="background: #6d4c41; width: 34%;"></div>
+            </div>
+            <div class="stats-text">
+                <span id="txtGreen">Hijau: 0%</span>
+                <span id="txtYellow">Kuning: 0%</span>
+                <span id="txtBrown">Bercak: 0%</span>
+            </div>
+        </div>
+
+        <div class="section-box">
+            <h4>📋 Gejala & Identifikasi:</h4>
+            <p id="diseaseDesc" style="font-size: 0.88rem; line-height: 1.5;"></p>
+        </div>
+
+        <div class="section-box" style="background: #e8f5e9;">
+            <h4>🩺 Saran Penanganan & Pengendalian (PHT):</h4>
+            <ul id="treatmentList"></ul>
+        </div>
+    </div>
+
+    <footer class="app-footer">
+        🌿 <b>TaniScan ATPH</b> — media edukasi deteksi dini penyakit tanaman.<br>
+        Hasil analisis bersifat <b>estimatif dan edukatif</b>, bukan pengganti diagnosis laboratorium.
+        Untuk pengendalian skala luas, konsultasikan dengan penyuluh pertanian setempat (PPL).
+    </footer>
+</div>
+
+<canvas id="processCanvas" style="display:none;"></canvas>
+
+<script>
+    const previewImg = document.getElementById('previewImg');
+    const placeholderText = document.getElementById('placeholderText');
+    const btnAnalyze = document.getElementById('btnAnalyze');
+    const canvas = document.getElementById('processCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Menyimpan gambar yang sudah dikompresi agar ringan diproses di HP Android
+    let compressedBase64 = "";
+
+    const plantDatabase = {
+        cabai: {
+            healthy: {
+                name: "Tanaman Cabai Sehat",
+                cause: "Kadar klorofil daun optimal (Tidak ada serangan patogen signifikan)",
+                desc: "Permukaan daun berwarna hijau segar merata, tidak ditemukan gejala klorosis (menguning) maupun nekrosis (bercak mati).",
+                tips: [
+                    "Pertahankan penyiraman rutin pagi atau sore hari.",
+                    "Berikan pupuk susulan NPK seimbang sesuai fase pertumbuhan.",
+                    "Lakukan sanitasi gulma di sekitar bedengan secara berkala."
+                ]
+            },
+            yellow: {
+                name: "Virus Kuning / Gemini Virus (Keriting Daun)",
+                cause: "Begomovirus (Ditularan oleh vektor Kutu Kebul / Bemisia tabaci)",
+                desc: "Tulang daun menguning (vein clearing) yang meluas menjadi kuning cerah, daun mengecil, menebal, dan melengkung ke atas.",
+                tips: [
+                    "Pasang perangkap likat kuning (Yellow Sticky Trap) untuk menangkap kutu kebul.",
+                    "Semprotkan pestisida nabati (ekstrak daun mimba atau bawang putih) pada sore hari.",
+                    "Cabut dan musnahkan (eradikasi) tanaman yang terinfeksi parah agar tidak menular.",
+                    "Berikan pupuk daun tinggi unsur mikro untuk memperkuat daya tahan tanaman."
+                ]
+            },
+            brown: {
+                name: "Bercak Daun Cercospora (Mata Katak) / Antraknosa",
+                cause: "Jamur Cercospora capsici / Colletotrichum sp.",
+                desc: "Terdapat bercak bulat berwarna cokelat dengan pusat pucat keputihan seperti mata katak. Pada serangan berat daun gugur.",
+                tips: [
+                    "Kurangi kelembapan kebun dengan mengatur jarak tanam dan memangkas tunas air.",
+                    "Petik daun yang bergejala bercak lalu bakar atau kubur jauh dari lahan.",
+                    "Aplikasikan agen hayati Trichoderma sp. di area perakaran.",
+                    "Jika serangan meluas, semprot fungisida berbahan aktif Mankozeb atau Propineb sesuai dosis."
+                ]
+            }
+        },
+        tomat: {
+            healthy: {
+                name: "Tanaman Tomat Sehat",
+                cause: "Pertumbuhan vegetatif & klorofil normal",
+                desc: "Daun hijau tua segar, batang kokoh, dan tidak ada gejala layu maupun bercak jamur.",
+                tips: [
+                    "Lakukan pemasangan ajir (lanjaran) agar batang tidak roboh.",
+                    "Lakukan perempelan tunas air secara rutin.",
+                    "Jaga drainase bedengan agar akar tidak tergenang."
+                ]
+            },
+            yellow: {
+                name: "Layu Fusarium / Defisiensi Nitrogen",
+                cause: "Jamur Fusarium oxysporum atau kekurangan hara N",
+                desc: "Daun bagian bawah menguning mulai dari tepi, tulang daun memucat, dan tanaman tampak layu pada siang hari.",
+                tips: [
+                    "Periksa pH tanah; taburkan kapur pertanian (Dolomit) jika tanah terlalu masam.",
+                    "Kocorkan larutan pupuk hayati Trichoderma sp. pada pangkal batang.",
+                    "Tambahkan pupuk organik matang atau Urea/ZA dosis terukur jika murni kekurangan hara."
+                ]
+            },
+            brown: {
+                name: "Hawar Daun (Late Blight)",
+                cause: "Jamur Phytophthora infestans",
+                desc: "Bercak basah berwarna cokelat kehitaman pada tepi atau ujung daun yang cepat meluas saat cuaca lembap.",
+                tips: [
+                    "Hindari penyiraman dari atas tajuk daun (gunakan sistem siram kocor di akar).",
+                    "Buang bagian daun yang terinfeksi dan tingkatkan sirkulasi udara.",
+                    "Semprotkan fungisida berbahan aktif Klorotalonil atau Tembaga Hidroksida."
+                ]
+            }
+        },
+        padi: {
+            healthy: {
+                name: "Tanaman Padi Sehat",
+                cause: "Fotosintesis & serapan hara N-P-K optimal",
+                desc: "Helai daun tegak berwarna hijau segar tanpa bercak hawar maupun gejala kerdil.",
+                tips: [
+                    "Terapkan pengairan berselang (intermittent) untuk merangsang anakan produktif.",
+                    "Pantau Bagan Warna Daun (BWD) sebelum pemupukan Urea susulan."
+                ]
+            },
+            yellow: {
+                name: "Penyakit Tungro / Kahat Unsur Nitrogen",
+                cause: "Rice Tungro Virus (Vektor Wereng Hijau) / Kekurangan N",
+                desc: "Daun muda menguning hingga jingga dari ujung ke pangkal, pertumbuhan tanaman kerdil dan anakan berkurang.",
+                tips: [
+                    "Kendalikan wereng hijau dengan insektisida nabati atau berbahan aktif Imidakloprid.",
+                    "Ukur tingkat kehijauan dengan BWD; jika kurang N segera berikan Urea sesuai anjuran.",
+                    "Lakukan tanam serempak pada musim berikutnya untuk memutus siklus virus."
+                ]
+            },
+            brown: {
+                name: "Hawar Daun Bakteri (Kresek) / Penyakit Blas",
+                cause: "Bakteri Xanthomonas oryzae / Jamur Pyricularia oryzae",
+                desc: "Terdapat bercak cokelat berbentuk belah ketupat (blas) atau garis mengering keabu-abuan di tepi daun.",
+                tips: [
+                    "Kurangi penggunaan pupuk Nitrogen (Urea) berlebih karena membuat daun lunak.",
+                    "Tambahkan pupuk Kalium (KCl) untuk memperkeras dinding sel tanaman.",
+                    "Keringkan lahan sementara selama 3-4 hari untuk menekan perkembangan bakteri."
+                ]
+            }
+        },
+        jagung: {
+            healthy: {
+                name: "Tanaman Jagung Sehat",
+                cause: "Pertumbuhan daun dan batang optimal",
+                desc: "Daun lebar berwarna hijau pekat, tidak ada garis klorosis putih/kuning memanjang.",
+                tips: [
+                    "Lakukan pembumbunan pada pangkal batang umur 3-4 minggu.",
+                    "Pastikan kebutuhan air tercukupi terutama saat fase pembungaan."
+                ]
+            },
+            yellow: {
+                name: "Penyakit Bulai (Downy Mildew)",
+                cause: "Jamur Peronosclerospora maydis",
+                desc: "Garis-garis kuning pucat sejajar tulang daun, pada pagi hari terdapat lapisan serbuk putih di bawah daun.",
+                tips: [
+                    "Segera cabut dan musnahkan tanaman bergejala agar spora tidak menyebar.",
+                    "Gunakan benih varietas tahan bulai dan beri perlakuan benih (seed treatment) Metalaksil sebelum tanam.",
+                    "Lakukan rotasi tanaman dengan kacang-kacangan."
+                ]
+            },
+            brown: {
+                name: "Hawar Daun Jagung (Northern Corn Leaf Blight)",
+                cause: "Jamur Exserohilum turcicum",
+                desc: "Bercak memanjang berbentuk seperti perahu berwarna abu-abu kecokelatan pada permukaan daun.",
+                tips: [
+                    "Bersihkan sisa-sisa tanaman (seresah) terinfeksi setelah panen.",
+                    "Atur jarak tanam agar tidak terlalu rapat.",
+                    "Aplikasikan fungisida berbahan aktif Mankozeb jika serangan mencapai daun tongkol."
+                ]
+            }
+        },
+        sawi: {
+            healthy: {
+                name: "Tanaman Sawi Sehat",
+                cause: "Jaringan daun segar dan bebas patogen",
+                desc: "Daun lebar hijau cerah, renyah, tidak berlubang atau busuk basah.",
+                tips: [
+                    "Jaga kelembapan media tanam secara konsisten.",
+                    "Gunakan pupuk organik cair (POC) untuk mempercepat pertumbuhan daun."
+                ]
+            },
+            yellow: {
+                name: "Klorosis / Kekurangan Unsur Hara Mikro",
+                cause: "Defisiensi Nitrogen/Magnesium atau drainase buruk",
+                desc: "Daun tua menguning merata sementara pertumbuhan melambat.",
+                tips: [
+                    "Berikan pupuk kompos matang atau POC kaya Nitrogen.",
+                    "Pastikan lubang drainase polybag/bedengan tidak tersumbat."
+                ]
+            },
+            brown: {
+                name: "Bercak Daun Alternaria / Busuk Basah",
+                cause: "Jamur Alternaria brassicae / Bakteri Erwinia",
+                desc: "Bercak cokelat kehitaman melingkar pada daun, disertai jaringan lunak berbau.",
+                tips: [
+                    "Pangkas daun bawah yang menyentuh tanah lalu musnahkan agar tidak menjadi sumber busuk.",
+                    "Atur jarak tanam dan hindari penyiraman dari atas daun.",
+                    "Aplikasikan fungisida nabati atau berbahan aktif Tembaga jika bercak meluas."
+                ]
+            }
+        }
+    };
+
+    /* ===================== UTILITAS GAMBAR ===================== */
+
+    function handleImageSelected(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        // Validasi: harus file gambar
+        if (!file.type || !file.type.startsWith('image/')) {
+            alert('File yang dipilih bukan gambar. Silakan pilih foto daun tanaman.');
+            event.target.value = '';
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            const img = new Image();
+            img.onload = function () {
+                // Kompres gambar agar ringan diproses di HP Android
+                const MAX_SIZE = 480;
+                let w = img.width, h = img.height;
+                const scale = Math.min(1, MAX_SIZE / Math.max(w, h));
+                w = Math.max(1, Math.round(w * scale));
+                h = Math.max(1, Math.round(h * scale));
+                canvas.width = w;
+                canvas.height = h;
+                ctx.drawImage(img, 0, 0, w, h);
+                compressedBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+
+                previewImg.src = canvas.toDataURL('image/jpeg', 0.9);
+                previewImg.style.display = 'block';
+                placeholderText.style.display = 'none';
+                btnAnalyze.style.display = 'flex';
+                resultCard.style.display = 'none';
+            };
+            img.onerror = function () {
+                alert('Gagal membaca gambar. Coba ambil foto ulang.');
+            };
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+        event.target.value = '';
+    }
+
+    /* ============ ANALISIS OFFLINE: SENSOR PIGMEN DAUN ============ */
+
+    // Konversi RGB ke klasifikasi pigmen berbasis HSV
+    function classifyPixel(r, g, b) {
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const v = max / 255;
+        const s = max === 0 ? 0 : (max - min) / max;
+
+        let h = 0;
+        if (max !== min) {
+            const d = max - min;
+            if (max === r) h = 60 * (((g - b) / d) % 6);
+            else if (max === g) h = 60 * ((b - r) / d + 2);
+            else h = 60 * ((r - g) / d + 4);
+            if (h < 0) h += 360;
+        }
+
+        // Latar belakang putih terang / gelap total: diabaikan
+        if (s < 0.15 && v > 0.85) return 'bg';
+        if (s < 0.18 && v < 0.12) return 'bg';
+
+        // Hijau sehat: rona hijau dengan kecerahan cukup
+        if (h >= 60 && h <= 170 && v > 0.15) return 'green';
+
+        // Kuning (klorosis): rona kuning cerah
+        if (h >= 35 && h < 60 && v > 0.45) return 'yellow';
+
+        // Cokelat / nekrosis (bercak mati): rona cokelat kusam atau sangat gelap pekat
+        if (h >= 10 && h < 35 && v > 0.12 && v <= 0.6) return 'brown';
+        if (v <= 0.18 && s >= 0.2) return 'brown';
+
+        // Oranye terang / kuning gelap: dihitung kuning jika dominan kuning,
+        // cokelat jika kusam
+        if (h >= 35 && h < 60) return v > 0.35 ? 'yellow' : 'brown';
+        if (h < 10 || h > 170) return 'brown';
+
+        return 'bg';
+    }
+
+    function analyzePigmentOffline() {
+        const w = canvas.width, h = canvas.height;
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let green = 0, yellow = 0, brown = 0, bg = 0;
+
+        for (let i = 0; i < data.length; i += 4) {
+            const cls = classifyPixel(data[i], data[i + 1], data[i + 2]);
+            if (cls === 'green') green++;
+            else if (cls === 'yellow') yellow++;
+            else if (cls === 'brown') brown++;
+            else bg++;
+        }
+
+        const leafTotal = green + yellow + brown;
+        const totalPx = w * h;
+
+        // Validasi: foto harus benar-benar memuat daun yang dominan
+        if (leafTotal < totalPx * 0.05) {
+            return {
+                invalid: true,
+                message: 'Foto tidak dapat dianalisis. Pastikan daun tanaman mengisi sebagian besar bidang foto, pencahayaan cukup, dan bukan foto gelap / kosong.'
+            };
+        }
+
+        const pg = green / leafTotal;
+        const py = yellow / leafTotal;
+        const pb = brown / leafTotal;
+        const damage = py + pb;
+
+        let category, severity;
+        if (damage < 0.06) {
+            category = 'healthy';
+            severity = 'none';
+        } else {
+            category = pb >= py ? 'brown' : 'yellow';
+            severity = damage < 0.15 ? 'ringan' : (damage < 0.35 ? 'sedang' : 'berat');
+        }
+
+        return {
+            invalid: false,
+            green: Math.round(pg * 100),
+            yellow: Math.round(py * 100),
+            brown: Math.round(pb * 100),
+            damage: Math.round(damage * 100),
+            category: category,
+            severity: severity,
+            coverage: Math.round((leafTotal / totalPx) * 100)
+        };
+    }
+
+    /* ===================== MODE AI GEMINI (ONLINE) ===================== */
+
+    async function analyzeWithGemini(apiKey, plantKey) {
+        const plantLabels = {
+            cabai: 'Cabai (Capsicum annuum)',
+            tomat: 'Tomat (Solanum lycopersicum)',
+            padi: 'Padi (Oryza sativa)',
+            jagung: 'Jagung (Zea mays)',
+            sawi: 'Sawi / sayuran daun (Brassica juncea)'
+        };
+
+        const prompt =
+            'Kamu adalah ahli fitopatologi (penyakit tanaman) Indonesia. ' +
+            'Analisis foto daun tanaman ' + plantLabels[plantKey] + ' pada gambar terlampir. ' +
+            'Jawab HANYA dengan JSON valid tanpa penjelasan tambahan, dengan format: ' +
+            '{"status":"healthy|yellow|brown","name":"nama diagnosis","cause":"penyebab/patogen",' +
+            '"desc":"3-4 kalimat deskripsi gejala yang terlihat pada foto",' +
+            '"tips":["langkah pengendalian 1","langkah 2","langkah 3"]}. ' +
+            'Jika foto bukan daun tanaman atau tidak jelas, gunakan status "invalid".';
+
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(apiKey);
+
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        { inline_data: { mime_type: 'image/jpeg', data: compressedBase64 } }
+                    ]
+                }],
+                generationConfig: { temperature: 0.2, maxOutputTokens: 800 }
+            })
+        });
+
+        if (!res.ok) throw new Error('Gemini API error: ' + res.status);
+        const json = await res.json();
+        const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!text) throw new Error('Respons Gemini kosong');
+
+        const cleaned = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error('Format respons Gemini tidak dikenali');
+        return JSON.parse(match[0]);
+    }
+
+    /* ===================== RENDER HASIL ===================== */
+
+    function renderResult(plantKey, category, stats, aiData) {
+        const entry = plantDatabase[plantKey] && plantDatabase[plantKey][category]
+            ? plantDatabase[plantKey][category]
+            : null;
+
+        let title, cause, desc, tips, badgeText, badgeClass;
+
+        if (category === 'invalid') {
+            title = 'Foto Tidak Valid';
+            cause = 'Gambar tidak dapat diproses';
+            desc = stats && stats.message ? stats.message
+                : 'Ambil ulang foto dengan daun sebagai objek utama dan pencahayaan yang cukup.';
+            tips = ['Ambil foto dari jarak 10-20 cm agar satu daun memenuhi bidang kamera.',
+                'Hindari foto malam atau sangat gelap.',
+                'Pastikan tidak ada tangan / tanah yang menutupi daun.'];
+            badgeText = 'FOTO TIDAK VALID';
+            badgeClass = 'badge-warning';
+        } else if (category === 'healthy') {
+            title = entry.name;
+            cause = entry.cause;
+            desc = entry.desc;
+            tips = entry.tips;
+            badgeText = 'SEHAT';
+            badgeClass = 'badge-success';
+        } else {
+            title = entry.name;
+            cause = entry.cause;
+            desc = entry.desc;
+            tips = entry.tips;
+            const sevLabel = stats.severity === 'berat' ? 'SERANGAN BERAT'
+                : stats.severity === 'sedang' ? 'SERANGAN SEDANG' : 'SERANGAN RINGAN';
+            badgeText = 'TERDETEKSI GEJALA — ' + sevLabel;
+            badgeClass = stats.severity === 'berat' ? 'badge-danger' : 'badge-warning';
+        }
+
+        // Jika mode Gemini berhasil dan datanya valid, pakai jawaban AI
+        if (aiData && aiData.status !== 'invalid' && aiData.name) {
+            title = aiData.name || title;
+            cause = aiData.cause || cause;
+            desc = aiData.desc || desc;
+            tips = (Array.isArray(aiData.tips) && aiData.tips.length) ? aiData.tips : tips;
+        }
+
+        statusBadge.textContent = badgeText;
+        statusBadge.className = 'badge ' + badgeClass;
+
+        const method = document.getElementById('apiKeyInput').value.trim()
+            ? 'Metode: AI Gemini (Online)' : 'Metode: Sensor Pigmen Spektrum (Offline)';
+        modeTag.textContent = method;
+
+        diseaseName.textContent = title;
+        diseaseCause.textContent = cause;
+        diseaseDesc.textContent = desc;
+
+        treatmentList.innerHTML = '';
+        tips.forEach(function (t) {
+            const li = document.createElement('li');
+            li.textContent = t;
+            treatmentList.appendChild(li);
+        });
+
+        const g = stats && typeof stats.green === 'number' ? stats.green : 0;
+        const y = stats && typeof stats.yellow === 'number' ? stats.yellow : 0;
+        const b = stats && typeof stats.brown === 'number' ? stats.brown : 0;
+        barGreen.style.width = g + '%';
+        barYellow.style.width = y + '%';
+        barBrown.style.width = b + '%';
+        txtGreen.textContent = 'Hijau: ' + g + '%';
+        txtYellow.textContent = 'Kuning: ' + y + '%';
+        txtBrown.textContent = 'Bercak: ' + b + '%';
+
+        loader.style.display = 'none';
+        resultCard.style.display = 'block';
+        resultCard.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    /* ===================== ALUR UTAMA ===================== */
+
+    async function analyzePlant() {
+        if (!compressedBase64) {
+            alert('Silakan ambil atau pilih foto daun terlebih dahulu.');
+            return;
+        }
+
+        const plantKey = document.getElementById('plantType').value;
+        const apiKey = document.getElementById('apiKeyInput').value.trim();
+
+        loader.style.display = 'block';
+        resultCard.style.display = 'none';
+        loaderText.textContent = 'Memindai jaringan daun...';
+
+        // Analisis piksel offline selalu dijalankan sebagai dasar statistik pigmen
+        let stats;
+        try {
+            await new Promise(function (r) { setTimeout(r, 400); }); // beri jeda agar spinner terlihat
+            stats = analyzePigmentOffline();
+        } catch (err) {
+            stats = { invalid: true, message: 'Gagal membaca data piksel gambar. Coba ambil foto ulang.' };
+        }
+
+        if (stats.invalid) {
+            renderResult(plantKey, 'invalid', stats, null);
+            return;
+        }
+
+        loaderText.textContent = 'Menghitung komposisi pigmen...';
+
+        // Jika API key tersedia, coba Gemini; jika gagal otomatis fallback offline
+        if (apiKey) {
+            try {
+                loaderText.textContent = 'Menghubungi AI Gemini...';
+                const ai = await analyzeWithGemini(apiKey, plantKey);
+                if (ai && ai.status === 'invalid') {
+                    renderResult(plantKey, 'invalid', { message: ai.desc || ai.name || 'AI menilai foto bukan daun tanaman yang jelas.' }, null);
+                    return;
+                }
+                if (ai && (ai.status === 'healthy' || ai.status === 'yellow' || ai.status === 'brown')) {
+                    renderResult(plantKey, ai.status, stats, ai);
+                    return;
+                }
+            } catch (err) {
+                // diam-diam fallback ke mode offline
+                console.warn('Gemini gagal, memakai mode offline:', err.message);
+            }
+        }
+
+        loaderText.textContent = 'Menyusun diagnosis...';
+        renderResult(plantKey, stats.category, stats, null);
+    }
+</script>
+</body>
+</html>
